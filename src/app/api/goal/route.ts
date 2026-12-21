@@ -1,18 +1,18 @@
 import { NextResponse } from "next/server";
 import { goalPlanningAgent } from "@/lib/agents";
+import { enforceRateLimit, errorResponse, parseFinancialData, parseNumber, parseText, readJson } from "@/lib/api-guard";
 
 export async function POST(req: Request) {
   try {
-    const { baseData, goalName, goalAmount, targetMonths } = await req.json();
+    const body = await readJson(req);
+    const baseData = parseFinancialData(body.baseData);
+    const goalName = parseText(body.goalName, "Hedef adı", 200);
+    const goalAmount = parseNumber(body.goalAmount, "Hedef tutarı", 1);
+    const targetMonths = parseNumber(body.targetMonths, "Hedef süresi", 1, 600);
+    enforceRateLimit(req);
 
-    if (!baseData || !goalName || !goalAmount || !targetMonths) {
-      return NextResponse.json({ error: "Eksik parametre" }, { status: 400 });
-    }
-
-    const result = await goalPlanningAgent(baseData, goalName, goalAmount, targetMonths);
-    return NextResponse.json(result);
+    return NextResponse.json(await goalPlanningAgent(baseData, goalName, goalAmount, targetMonths));
   } catch (error) {
-    console.error("API Route Error:", error);
-    return NextResponse.json({ error: "Sunucu hatası" }, { status: 500 });
+    return errorResponse(error, "Goal");
   }
 }

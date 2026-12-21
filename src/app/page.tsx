@@ -135,8 +135,8 @@ export default function Dashboard() {
     btcDir: -1,
     bist: 10240,
     bistDir: 1,
-    enf: 68.5,
   });
+  const [macroRates, setMacroRates] = useState({ inflationRate: 29.8 });
 
   useEffect(() => {
     // İlk yüklemede gerçek verileri API'den çek (Gerçekçi ve Güncel)
@@ -161,6 +161,10 @@ export default function Dashboard() {
     };
 
     fetchRealData();
+    fetch("/api/macro")
+      .then(res => (res.ok ? res.json() : Promise.reject(new Error(`HTTP ${res.status}`))))
+      .then(macro => setMacroRates({ inflationRate: macro.inflationRate }))
+      .catch(e => console.warn("Macro fetch error, using defaults", e));
 
     // Ardından her 4 saniyede bir ufak dalgalanmalar simüle et (Hackathon Demo Efekti)
     const interval = setInterval(() => {
@@ -193,18 +197,18 @@ export default function Dashboard() {
     const timer = setTimeout(() => {
       let insight = "";
       if (metrics.riskCategory === "Yüksek Riskli") {
-        insight = `Kritik Uyarı: %${data.inflationRate || 0} enflasyon ve yüksek piyasa volatilitesi portföyünüz üzerinde şiddetli bir baskı yaratıyor. Mevcut birikim/borç yapınız şoklara karşı oldukça savunmasız.`;
+        insight = `Kritik Uyarı: %${data.inflationRate ?? macroRates.inflationRate} enflasyon ve yüksek piyasa volatilitesi portföyünüz üzerinde şiddetli bir baskı yaratıyor. Mevcut birikim/borç yapınız şoklara karşı oldukça savunmasız.`;
       } else if (metrics.riskCategory === "Orta Riskli") {
         insight = `Mevcut enflasyon seviyesi nakit birikimlerinizi eritiyor. Piyasada artan volatilite riskine karşı portföy çeşitlendirmesi ve acil durum fonunun güçlendirilmesi önerilir.`;
       } else {
-        insight = `Finansal dayanıklılığınız güçlü. Ancak %${data.inflationRate || 0} enflasyon ortamında sabit getirili varlıklarınızın reel değerini korumak için yatırımlarınızı tekrar gözden geçirmelisiniz.`;
+        insight = `Finansal dayanıklılığınız güçlü. Ancak %${data.inflationRate ?? macroRates.inflationRate} enflasyon ortamında sabit getirili varlıklarınızın reel değerini korumak için yatırımlarınızı tekrar gözden geçirmelisiniz.`;
       }
       setLiveInsight(insight);
       setIsInsightLoading(false);
     }, 600);
 
     return () => clearTimeout(timer);
-  }, [data, metrics]);
+  }, [data, metrics, macroRates]);
 
   const handleInputChange = (field: keyof FinancialData, value: string) => {
     const cleanValue = value.replace(/[^0-9]/g, '');
@@ -250,7 +254,7 @@ export default function Dashboard() {
   const setStandardMacroValues = () => {
     setData(prev => ({
       ...prev,
-      inflationRate: 68,          // TUİK Yıllık TÜFE Enflasyonu: %68
+      inflationRate: Math.round(macroRates.inflationRate), // Güncel yıllık TÜFE (/api/macro)
       marketVolatility: 60,       // Standart Piyasa Volatilitesi: %60
       riskTolerance: 50,          // Standart Risk Toleransı: %50
     }));
@@ -327,7 +331,7 @@ export default function Dashboard() {
     }
   };
 
-  const runSimulation = async () => {
+  const runSimulation = async (input: FinancialData = data) => {
     setLoading(true);
     setError(null);
     setMultiAgentReport(null);
@@ -350,7 +354,7 @@ export default function Dashboard() {
       const res = await fetch("/api/simulate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ data, metrics }),
+        body: JSON.stringify({ data: input }),
       });
       if (!res.ok) {
         const errBody = await res.json().catch(() => ({}));
@@ -472,7 +476,7 @@ export default function Dashboard() {
       totalSavings: 150000,
       totalDebt: 300000,
       monthlyDebtPayment: 18000,
-      inflationRate: 65,
+      inflationRate: Math.round(macroRates.inflationRate),
       marketVolatility: 75,
       riskTolerance: 60,
     };
@@ -481,7 +485,7 @@ export default function Dashboard() {
     setData(demoData);
     setLoading(true);
     setTimeout(() => {
-      runSimulation();
+      runSimulation(demoData); // state from setData is not visible in this closure
     }, 1500);
   };
 
@@ -600,7 +604,7 @@ export default function Dashboard() {
         <span className="flex items-center gap-1.5"><span className="text-slate-500">EUR/TRY</span> <span className={marketData.eurDir > 0 ? "text-emerald-500 font-bold" : "text-red-500 font-bold"}>{marketData.eur.toFixed(2)}</span> {marketData.eurDir > 0 ? <TrendingUp className="w-3 h-3 text-emerald-500" /> : <ArrowDownRight className="w-3 h-3 text-red-500" />}</span>
         <span className="flex items-center gap-1.5"><span className="text-slate-500">BTC/USD</span> <span className={marketData.btcDir > 0 ? "text-emerald-500 font-bold" : "text-red-500 font-bold"}>{formatNumber(marketData.btc)}</span> {marketData.btcDir > 0 ? <TrendingUp className="w-3 h-3 text-emerald-500" /> : <ArrowDownRight className="w-3 h-3 text-red-500" />}</span>
         <span className="flex items-center gap-1.5"><span className="text-slate-500">BIST 100</span> <span className={marketData.bistDir > 0 ? "text-emerald-500 font-bold" : "text-red-500 font-bold"}>{formatNumber(marketData.bist)}</span> {marketData.bistDir > 0 ? <TrendingUp className="w-3 h-3 text-emerald-500" /> : <ArrowDownRight className="w-3 h-3 text-red-500" />}</span>
-        <span className="flex items-center gap-1.5"><span className="text-slate-500">TR ENF (Yıllık)</span> <span className="text-amber-500 font-bold">% {marketData.enf}</span></span>
+        <span className="flex items-center gap-1.5"><span className="text-slate-500">TR ENF (Yıllık)</span> <span className="text-amber-500 font-bold">% {macroRates.inflationRate}</span></span>
       </div>
       <div id="pdf-content" className="min-h-screen bg-background p-4 md:p-8 space-y-8">
         <header className="flex flex-col xl:flex-row justify-between items-start xl:items-center gap-6 relative min-h-[60vh] justify-center text-center xl:text-left">
@@ -648,6 +652,7 @@ export default function Dashboard() {
             <div className="flex flex-col sm:flex-row items-center gap-4 w-full sm:w-auto">
               <Button
                 onClick={startDemo}
+                disabled={loading}
                 className="relative group w-full sm:w-auto overflow-hidden rounded-full px-8 py-6 text-lg font-bold bg-slate-900 dark:bg-white text-white dark:text-slate-900 hover:scale-105 transition-all duration-300"
               >
                 <div className="absolute inset-0 bg-gradient-to-r from-blue-500 via-purple-500 to-indigo-500 opacity-0 group-hover:opacity-100 transition-opacity duration-300"></div>
@@ -657,7 +662,7 @@ export default function Dashboard() {
                   AI Stres Testi ve Risk Analizini Başlat (Demo Modu)
                 </span>
               </Button>
-              <Button variant="outline" className="w-full sm:w-auto rounded-full px-8 py-6 text-lg gap-2" onClick={runSimulation} disabled={loading}>
+              <Button variant="outline" className="w-full sm:w-auto rounded-full px-8 py-6 text-lg gap-2" onClick={() => runSimulation()} disabled={loading}>
                 {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : <GeminiLogo className="w-5 h-5" />}
                 Kendi Verinle Test Et
               </Button>
@@ -857,6 +862,34 @@ export default function Dashboard() {
                     </div>
                   </label>
                   <Slider value={[data.totalDebt]} onValueChange={val => setData({ ...data, totalDebt: val[0] })} max={1000000} step={5000} />
+                </div>
+                <div className="space-y-3">
+                  <label className="text-sm font-medium flex justify-between items-center">
+                    <span>Aylık Borç Taksiti</span>
+                    <div className="flex items-center gap-1">
+                      <Input
+                        className="w-24 h-7 text-right font-bold text-red-500 px-1 py-0 bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800"
+                        value={data.monthlyDebtPayment ? formatNumber(data.monthlyDebtPayment) : ""}
+                        onChange={(e) => handleInputChange('monthlyDebtPayment', e.target.value)}
+                      />
+                      <span className="text-xs font-bold text-red-500">TL</span>
+                    </div>
+                  </label>
+                  <Slider value={[data.monthlyDebtPayment || 0]} onValueChange={val => setData({ ...data, monthlyDebtPayment: val[0] })} max={100000} step={500} />
+                </div>
+                <div className="space-y-3">
+                  <label className="text-sm font-medium flex justify-between items-center">
+                    <span>Yıllık Borç Faizi</span>
+                    <div className="flex items-center gap-1">
+                      <Input
+                        className="w-24 h-7 text-right font-bold text-red-500 px-1 py-0 bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800"
+                        value={data.annualDebtInterestRate ? formatNumber(data.annualDebtInterestRate) : ""}
+                        onChange={(e) => handleInputChange('annualDebtInterestRate', e.target.value)}
+                      />
+                      <span className="text-xs font-bold text-red-500">%</span>
+                    </div>
+                  </label>
+                  <Slider value={[data.annualDebtInterestRate || 0]} onValueChange={val => setData({ ...data, annualDebtInterestRate: val[0] })} max={100} step={1} />
                 </div>
               </div>
 

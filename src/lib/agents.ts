@@ -1,5 +1,5 @@
 import { GoogleGenerativeAI } from "@google/generative-ai";
-import { FinancialData, FinancialMetrics } from "./finance";
+import { calculateFutureProjection, FinancialData, FinancialMetrics } from "./finance";
 import { fetchMacroData } from "./macro";
 import { fetchRagContext } from "./rag-fetcher";
 
@@ -98,7 +98,7 @@ export interface SupervisorResult {
 
 // ─── In-Memory RAG Store (auto-fetched, not user-uploaded) ──────────────────
 // RAG context is now automatically populated from official sources.
-// See src/lib/rag-fetcher.ts for data sources (TCMB, World Bank, FRED, OECD).
+// See src/lib/rag-fetcher.ts for data sources (TCMB, BIS, World Bank, OECD).
 
 export type { RagData } from "./rag-fetcher";
 
@@ -135,7 +135,7 @@ Kullanıcı Finansal Profili:
 - Enflasyon Varsayımı: ${data.inflationRate || "—"}%
 
 Güncel Makroekonomik Veriler:
-- Enflasyon: ${macro.inflationRate}%
+- Enflasyon (yıllık TÜFE, ${macro.inflationPeriod}): ${macro.inflationRate}%
 - Politika Faizi: ${macro.policyInterestRate}%
 - USD/TRY: ${macro.usdTryExchangeRate}
 - Açıklama: ${macro.description}
@@ -235,7 +235,7 @@ Profil:
 - Piyasa Volatilitesi Beklentisi: ${data.marketVolatility || 50}/100
 
 Türkiye Makro:
-- Enflasyon: ${macro.inflationRate}%
+- Enflasyon (yıllık TÜFE, ${macro.inflationPeriod}): ${macro.inflationRate}%
 - Faiz: ${macro.policyInterestRate}%
 - USD/TRY: ${macro.usdTryExchangeRate}
 ${ragSection}
@@ -319,13 +319,7 @@ Yanıtı YALNIZCA bu JSON formatında ver:
 }`;
 
   const text = await generateWithFallback(prompt);
-  const fallbackProjection = Array.from({ length: 12 }, (_, i) => {
-    const month = i + 1;
-    const netCashFlow = data.monthlyIncome - data.monthlyExpenses - data.monthlyDebtPayment;
-    const projectedSavings = data.totalSavings + netCashFlow * month;
-    const projectedDebt = Math.max(0, data.totalDebt - data.monthlyDebtPayment * month);
-    return Math.round(projectedSavings - projectedDebt);
-  });
+  const fallbackProjection = calculateFutureProjection(data).data.map((m) => m.netWorth);
 
   return safeJson<SupervisorResult>(text, {
     overallScore: 50,
@@ -343,7 +337,7 @@ export async function runMultiAgentAnalysis(
   data: FinancialData,
   metrics: FinancialMetrics
 ): Promise<MultiAgentReport> {
-  // Fetch live economic data from official sources (TCMB, World Bank, FRED...)
+  // Fetch live economic data from official sources (TCMB, BIS, World Bank, OECD)
   const ragData = await fetchRagContext();
   const rag = ragData.content;
 
@@ -413,13 +407,7 @@ JSON formatında yanıt ver:
   "risks": ["risk1", "risk2"],
   "mitigation": ["önlem1", "önlem2"]
 }`;
-  const defaultProjection = Array.from({ length: 12 }, (_, i) => {
-    const month = i + 1;
-    const netCashFlow = baseData.monthlyIncome - baseData.monthlyExpenses - baseData.monthlyDebtPayment;
-    const projectedSavings = baseData.totalSavings + netCashFlow * month;
-    const projectedDebt = Math.max(0, baseData.totalDebt - baseData.monthlyDebtPayment * month);
-    return Math.round(projectedSavings - projectedDebt);
-  });
+  const defaultProjection = calculateFutureProjection(baseData).data.map((m) => m.netWorth);
   try {
     const text = await generateWithFallback(prompt);
     return safeJson<any>(text, {
