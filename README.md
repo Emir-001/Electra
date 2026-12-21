@@ -23,8 +23,8 @@ Instead of asking a single model, the app runs **4 specialised AI agents** in pa
 No file uploads needed — the system fetches live data from official sources in the background:
 * **CBRT:** daily XML exchange-rate bulletin (USD, EUR, GBP, JPY).
 * **World Bank API:** Türkiye CPI inflation (last 3 years) and GDP growth (last 2 years).
-* **St. Louis Fed (FRED):** current and historical USD/TRY trends.
-* **OECD:** quarterly growth and monetary policy context for Türkiye.
+* **BIS:** latest annual CPI inflation and the CBRT policy rate.
+* **OECD:** quarterly GDP growth for Türkiye.
 * *Optimisation:* all data is served through a **1-hour in-memory cache** to stay within API quotas and keep responses fast.
 
 ### 3. Gemini Model Cascade (Fault Tolerance) 🛡️

@@ -1,20 +1,18 @@
 import { NextResponse } from "next/server";
 import { runMultiAgentAnalysis } from "@/lib/agents";
+import { ApiError, enforceRateLimit, errorResponse, parseFinancialData, readJson } from "@/lib/api-guard";
+import { calculateFutureProjection, calculateMetrics } from "@/lib/finance";
 
 export const runtime = "nodejs";
 
 export async function POST(req: Request) {
   try {
-    const { data, metrics } = await req.json();
+    const body = await readJson(req);
+    const data = parseFinancialData(body.data);
+    enforceRateLimit(req, 4); // four agents
 
     if (!process.env.GEMINI_API_KEY) {
-      const projection = Array.from({ length: 12 }, (_, i) => {
-        const month = i + 1;
-        const netCashFlow = data.monthlyIncome - data.monthlyExpenses - data.monthlyDebtPayment;
-        const projectedSavings = data.totalSavings + netCashFlow * month;
-        const projectedDebt = Math.max(0, data.totalDebt - data.monthlyDebtPayment * month);
-        return Math.round(projectedSavings - projectedDebt);
-      });
+      const projection = calculateFutureProjection(data).data.map((m) => m.netWorth);
       return NextResponse.json({
         macro: {
           analysis: "API anahtarı tanımlanmadığı için makro analiz yapılamadı.",
@@ -52,9 +50,10 @@ export async function POST(req: Request) {
       });
     }
 
-    const report = await runMultiAgentAnalysis(data, metrics);
+    const report = await runMultiAgentAnalysis(data, calculateMetrics(data));
     return NextResponse.json(report);
   } catch (error: any) {
+    if (error instanceof ApiError) return errorResponse(error, "Simulate");
     const message = error?.message ?? String(error);
     console.error("Multi-Agent API Error:", message);
     // Return the actual error message so the client can display it

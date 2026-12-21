@@ -13,6 +13,7 @@ export interface FinancialData {
   totalSavings: number;
   totalDebt: number;
   monthlyDebtPayment: number;
+  annualDebtInterestRate?: number; // percent; 0 when unknown
   
   // Macro & Simulation variables
   inflationRate?: number; 
@@ -34,9 +35,12 @@ export interface FinancialMetrics {
 
 export function calculateMetrics(data: FinancialData): FinancialMetrics {
   const { 
-    monthlyIncome, monthlyExpenses, totalSavings, totalDebt, monthlyDebtPayment,
+    monthlyIncome, monthlyExpenses, totalSavings, totalDebt,
     inflationRate = 0, marketVolatility = 0, riskTolerance = 50 
   } = data;
+
+  // No instalment is due beyond the debt that is actually left
+  const monthlyDebtPayment = Math.min(data.monthlyDebtPayment, totalDebt);
 
   const dti = monthlyIncome > 0 ? (monthlyDebtPayment / monthlyIncome) * 100 : 100;
 
@@ -161,7 +165,7 @@ export interface FutureProjection {
 export function calculateFutureProjection(data: FinancialData): FutureProjection {
   const {
     monthlyIncome, monthlyExpenses, totalSavings, totalDebt, monthlyDebtPayment,
-    inflationRate = 0
+    annualDebtInterestRate = 0, inflationRate = 0
   } = data;
 
   const projectionData: TimelineData[] = [];
@@ -176,6 +180,8 @@ export function calculateFutureProjection(data: FinancialData): FutureProjection
   // Mevduat faizi tahmini (Enflasyonun biraz altında bir ortalama getiri varsayımı)
   const annualDepositRate = Math.max(0, inflationRate - 10);
   const monthlyDepositYield = (annualDepositRate / 100) / 12;
+
+  const monthlyDebtInterest = (annualDebtInterestRate / 100) / 12;
 
   let zeroSavingsTriggered = false;
   let zeroDebtTriggered = false;
@@ -206,15 +212,15 @@ export function calculateFutureProjection(data: FinancialData): FutureProjection
     // Giderler enflasyon oranında artar
     const inflatedExpenses = monthlyExpenses * Math.pow(1 + monthlyInflation, month);
     
+    // Borca faiz işler; taksit kalan borcu aşamaz, borç bitince kesilir
+    currentDebt *= 1 + monthlyDebtInterest;
+    const debtPayment = Math.min(currentDebt, monthlyDebtPayment);
+    currentDebt -= debtPayment;
+
     // Aylık net nakit akışı
-    const netCashFlow = currentIncome - inflatedExpenses - monthlyDebtPayment;
+    const netCashFlow = currentIncome - inflatedExpenses - debtPayment;
     
     currentSavings += netCashFlow;
-    
-    // Sabit borç ödemesi ile toplam borç azalıyor
-    if (currentDebt > 0) {
-      currentDebt = Math.max(0, currentDebt - monthlyDebtPayment);
-    }
     
     // Birikim sıfırın altına düşerse, açık borca yazılır
     if (currentSavings < 0) {

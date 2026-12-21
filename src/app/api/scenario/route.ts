@@ -1,9 +1,14 @@
 import { NextResponse } from "next/server";
 import { scenarioSimulationAgent } from "@/lib/agents";
+import { enforceRateLimit, errorResponse, parseFinancialData, parseText, readJson } from "@/lib/api-guard";
 
 export async function POST(req: Request) {
   try {
-    const { baseData, scenarioType, details } = await req.json();
+    const body = await readJson(req);
+    const baseData = parseFinancialData(body.baseData);
+    const scenarioType = parseText(body.scenarioType, "Senaryo türü", 100);
+    const details = parseText(body.details, "Senaryo açıklaması", 1000);
+    enforceRateLimit(req);
 
     if (!process.env.GEMINI_API_KEY) {
       return NextResponse.json({
@@ -18,7 +23,6 @@ export async function POST(req: Request) {
     const analysis = await scenarioSimulationAgent(baseData, scenarioType, details);
     return NextResponse.json(analysis);
   } catch (error) {
-    console.error("Scenario API Error:", error);
-    return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
+    return errorResponse(error, "Scenario");
   }
 }
